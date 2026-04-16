@@ -1,0 +1,62 @@
+name: LMS CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-test-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+    # 1. Checkout code
+    - name: Checkout code
+      uses: actions/checkout@v3
+
+    # 2. Set up Python
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: "3.11"
+
+    # 3. Install dependencies
+    - name: Install dependencies
+      run: |
+        pip install -r requirements.txt
+
+    # 4. Run basic tests (you can expand later)
+    - name: Run tests
+      run: |
+        echo "Running tests..."
+        # Example:
+        # pytest
+
+    # 5. Build Docker image
+    - name: Build Docker image
+      run: |
+        docker build -t lms-backend .
+
+    # 6. Login to Docker Hub
+    - name: Login to Docker Hub
+      run: |
+        echo "${{ secrets.DOCKER_PASSWORD }}" | docker login -u "${{ secrets.DOCKER_USERNAME }}" --password-stdin
+
+    # 7. Push Docker image
+    - name: Push Docker image
+      run: |
+        docker tag lms-backend ${{ secrets.DOCKER_USERNAME }}/lms-backend:latest
+        docker push ${{ secrets.DOCKER_USERNAME }}/lms-backend:latest
+
+    # 8. Deploy to VPS (via SSH)
+    - name: Deploy to VPS
+      uses: appleboy/ssh-action@v0.1.10
+      with:
+        host: ${{ secrets.SERVER_IP }}
+        username: ${{ secrets.SERVER_USER }}
+        key: ${{ secrets.SERVER_SSH_KEY }}
+        script: |
+          docker pull ${{ secrets.DOCKER_USERNAME }}/lms-backend:latest
+          docker stop lms || true
+          docker rm lms || true
+          docker run -d -p 8000:8000 --name lms ${{ secrets.DOCKER_USERNAME }}/lms-backend:latest
